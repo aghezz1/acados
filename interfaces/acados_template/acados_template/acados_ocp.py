@@ -2907,7 +2907,9 @@ class AcadosOcp:
                 raise ValueError(f"{name} must be at least 1 or None, got {val}.")
 
         # history length needed: min up/downtime of L needs b_{k-L}, max up/downtime of U needs b_{k-U}
-        n_required = max(min_uptime, min_downtime, max_uptime or 0, max_downtime or 0)
+        n_required = max(min_uptime if min_uptime > 1 else 0,
+                         min_downtime if min_downtime > 1 else 0,
+                         max_uptime or 0, max_downtime or 0)
         if len(b_hist) < n_required:
             raise ValueError(
                 f"Constraints need a history of length {n_required}, but only {len(b_hist)} past values were provided. "
