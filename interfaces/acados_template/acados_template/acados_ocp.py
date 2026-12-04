@@ -5,7 +5,7 @@
 #
 # Licensed under the 2-Clause BSD License.
 
-from typing import Optional, Union
+from typing import Optional, Tuple, Union
 import numpy as np
 
 from scipy.linalg import block_diag
@@ -2878,10 +2878,11 @@ class AcadosOcp:
         min_downtime: int = 0,
         max_uptime: Optional[int] = None,
         max_downtime: Optional[int] = None,
-    ) -> None:
+    ) -> Tuple[np.ndarray, np.ndarray]:
         """
         Formulate minimum/maximum uptime/downtime constraints for a binary signal b as nonlinear path constraints.
-        The constraints are appended to model.con_h_expr, self.lh and self.uh.
+        The constraints are appended to model.con_h_expr, self.constraints.lh and self.constraints.uh (stages 1 to N-1),
+        and to model.con_h_expr_0, self.constraints.lh_0 and self.constraints.uh_0 (stage 0).
 
         Requires a model augmented with the history of the signal, see AcadosModel.reformulate_with_history.
         With b_hist[i] = b_{k-1-i}, the constraints at stage k are (for j = 1, ..., L-1 etc.):
@@ -2898,6 +2899,12 @@ class AcadosOcp:
         :param min_downtime: minimum number of consecutive time steps the signal stays 0 after switching off (<= 1: none).
         :param max_uptime: maximum number of consecutive time steps the signal can be 1 (None: no constraint).
         :param max_downtime: maximum number of consecutive time steps the signal can be 0 (None: no constraint).
+
+        :return: tuple (idx_h_0, idx_h) with the row indices of the added constraints in con_h_expr_0 (stage 0) and
+                 in con_h_expr (stages 1 to N-1); empty arrays if no constraint is added.
+                 They differ if con_h_expr_0 and con_h_expr had different lengths before the call.
+                 Use them e.g. to change the bounds lh/uh at runtime via constraints_set, or to soften the
+                 constraints via idxsh_0/idxsh.
         """
         for name, val in [("min_uptime", min_uptime), ("min_downtime", min_downtime)]:
             if val < 0:
@@ -2942,8 +2949,13 @@ class AcadosOcp:
             lh.append(1.0)
             uh.append(ACADOS_INFTY)
 
+        nh_0_old = casadi_length(self.model.con_h_expr_0)
+        nh_old = casadi_length(self.model.con_h_expr)
+        idx_h_0 = np.arange(nh_0_old, nh_0_old + len(h))
+        idx_h = np.arange(nh_old, nh_old + len(h))
+
         if len(h) == 0:
-            return
+            return idx_h_0, idx_h
 
         h_new = ca.vertcat(*h)
         lh_new, uh_new = np.array(lh), np.array(uh)
@@ -2956,7 +2968,7 @@ class AcadosOcp:
         self.constraints.lh_0 = np.concatenate((self.constraints.lh_0, lh_new))
         self.constraints.uh_0 = np.concatenate((self.constraints.uh_0, uh_new))
 
-        return (h, lh, uh)
+        return idx_h_0, idx_h
 
     @classmethod
     def from_dict(cls, dict: dict) -> 'AcadosOcp':
