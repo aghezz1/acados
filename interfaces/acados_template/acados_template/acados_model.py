@@ -1290,6 +1290,13 @@ class AcadosModel():
         self.x = x_aug
         self.disc_dyn_expr = ca.vertcat(self.disc_dyn_expr, *x_hist_next, *u_hist_next)
 
+        # continuous-time dynamics are not defined for the history states
+        # clear them to avoid clash with make consistent
+        self.f_expl_expr = []
+        self.f_impl_expr = []
+        self.xdot = []
+        self.f_expl_expr_with_cost = []
+
         # labels
         x_labels = getattr(self, "x_labels", None)
         if x_labels is not None and len(x_labels) == nx:
